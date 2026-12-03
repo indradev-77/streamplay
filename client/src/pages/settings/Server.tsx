@@ -39,7 +39,7 @@ export default function ServerSection() {
       <Group title="This device">
         <ListGroup>
           <ListRow kind="toggle" checked={s.torrentMode} onClick={() => updateSettings({ torrentMode: !s.torrentMode })}
-            title="Torrent mode" description="Play from torrents instead of streaming sites. Slower to start and needs seeders. Only affects this device." />
+            title="Also search torrents" description="Adds torrents to the scan; streaming sites still run. Slower to start and needs seeders. Only affects this device." />
         </ListGroup>
       </Group>
 
