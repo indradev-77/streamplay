@@ -22,6 +22,7 @@ export interface DramaCard {
 }
 
 export interface DramaSection { name: string; items: DramaCard[] }
+
 export interface DramaEpisode {
   id: string;
   index: number;
