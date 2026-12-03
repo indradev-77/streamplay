@@ -5,7 +5,10 @@ const KEY = "sp.settings.v3";
 // Torrent mode is DEVICE-LOCAL: turning it on for one device must not disturb the
 // others (torrent streaming uses that box's bandwidth/egress). It lives in its own
 // key and is deliberately excluded from cross-device sync — see applyRemoteSettings.
-const TKEY = "sp.torrentMode";
+// v2: torrents are additive now. The old key meant "torrent-only", so ignore it once —
+// otherwise a device that had the old mode on would keep scanning torrents first and
+// hide the streaming/Hindi rows the user actually wants. Fresh installs default to off.
+const TKEY = "sp.torrentMode.v2";
 const readTMode = (): boolean => { try { return localStorage.getItem(TKEY) === "1"; } catch { return false; } };
 const writeTMode = (v: boolean): void => { try { localStorage.setItem(TKEY, v ? "1" : "0"); } catch { /* quota */ } };
 
@@ -55,8 +58,8 @@ export interface ClientSettings {
   /** Last provider played per kind — reused first on the next episode (sticky). */
   stickyProvider: Record<string, string>;
   /**
-   * Torrent mode: hide the scraper providers and resolve via torrents streamed through
-   * WebTorrent — the durable, never-rots source. Anime via AnimeTosho/Nyaa, movies via
+   * Torrent mode: ALSO search torrents streamed through WebTorrent (the durable, never-rots
+   * source) alongside the normal streaming providers. Anime via AnimeTosho/Nyaa, movies via
    * YTS/The Pirate Bay, TV via EZTV/The Pirate Bay. DEVICE-LOCAL (never synced).
    */
   torrentMode: boolean;
