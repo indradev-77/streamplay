@@ -20,6 +20,27 @@ import type {
 // `signal` lets TanStack Query cancel an in-flight request when the component
 // unmounts or its inputs change — replacing the old hand-rolled `alive` guards.
 
+// ── Backend origin ────────────���──────────────────────────────────────────────
+// Same-origin by default: the Node server serves client/dist, so `/api` just works.
+// A separately hosted UI (GitHub Pages/Vercel/Netlify, or a Vite dev server on another
+// machine) must point at the backend instead: set VITE_API_BASE at build time, or open
+// the site once with `?api=https://your-backend.example.com` (remembered locally).
+// Without this the UI loads but every API/SSE call 404s on the static host, so playback
+// sits on "finding sources" forever and the Audio panel stays empty.
+const runtimeApiBase = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get("api");
+    if (q) localStorage.setItem("sp_api_base", q.replace(/\/+$/, ""));
+    return localStorage.getItem("sp_api_base") || "";
+  } catch { return ""; }
+})();
+export const API_BASE = String((import.meta.env.VITE_API_BASE as string | undefined) || runtimeApiBase || "").replace(/\/+$/, "");
+export const apiPath = (path: string) => `${API_BASE}/api${path}`;
+/** Server-emitted media URLs are root-relative (`/api/proxy?…`); prefix them when the
+ *  API lives on another origin, otherwise the browser asks the static host for them. */
+export const mediaUrl = (url: string) => (API_BASE && url.startsWith("/api/") ? API_BASE + url : url);
+export const withCredentials: RequestCredentials = API_BASE ? "include" : "same-origin";
+
 // STREAMPLAY_PASSWORD: the server answers 401 on /api/* until the browser has the
 // sp_key cookie (set by visiting `/?key=<password>`). Any 401 flips this flag and
 // App shows the password screen.
@@ -36,7 +57,7 @@ async function get<T>(path: string, signal?: AbortSignal, token?: string): Promi
   const s = getSettings();
   const sep = path.includes("?") ? "&" : "?";
   const headers = token ? { "X-Admin-Token": token } : undefined;
-  const res = await fetch(`/api${path}${sep}lang=${encodeURIComponent(s.lang)}&adult=${s.adult ? 1 : 0}`, { signal, headers });
+  const res = await fetch(apiPath(`${path}${sep}lang=${encodeURIComponent(s.lang)}&adult=${s.adult ? 1 : 0}`), { signal, headers, credentials: withCredentials });
   check401(res);
   if (!res.ok) await fail(res);
   return (await res.json()) as T;
@@ -57,8 +78,9 @@ async function fail(res: Response): Promise<never> {
 }
 
 async function post<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiPath(path), {
     method: "POST",
+    credentials: withCredentials,
     headers: { "Content-Type": "application/json", ...(token ? { "X-Admin-Token": token } : {}) },
     body: JSON.stringify(body),
   });
@@ -156,7 +178,7 @@ export const api = {
   /** Playback feedback so the server's source scoring learns (ux/sources-contract.md).
    *  Fire-and-forget: never throws, survives page unload (keepalive). */
   reportSource: (body: { provider: string; outcome: "played" | "failed" | "stalled"; url?: string; ttffMs?: number; error?: string }) => {
-    fetch("/api/sources/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => { /* best effort */ });
+    fetch(apiPath("/sources/report"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true, credentials: withCredentials }).catch(() => { /* best effort */ });
   },
 };
 
@@ -165,7 +187,6 @@ function arr<T>(v: T[] | undefined | null): T[] { return Array.isArray(v) ? v : 
 
 export interface SkipInterval { start: number; end: number; }
 export interface SkipTimes { opening: SkipInterval | null; ending: SkipInterval | null; }
-
 export interface DiagNode { host: string; up: boolean; latencyMs: number; version?: string; ip?: string; error?: string; }
 export interface DiagInfo {
   directIp?: string;
@@ -187,6 +208,8 @@ export function sourcesStreamUrl(opts: {
   fresh?: boolean;
   /** Re-scan only these provider ids (leave empty for all). */
   providers?: string[];
+  /** Per-provider timeout override (ms); used by the fast retry after a cut connection. */
+  timeout?: number;
   /** TitleDetail.metaSource — which season numbering `season` is in. */
   src?: MetaSource;
 }): string {
@@ -198,10 +221,11 @@ export function sourcesStreamUrl(opts: {
   if (opts.fresh) p.set("fresh", "1");
   if (opts.src) p.set("src", opts.src);
   if (opts.providers && opts.providers.length) p.set("providers", opts.providers.join(","));
+  if (opts.timeout) p.set("timeout", String(opts.timeout));
   if ((s as unknown as { torrentMode?: boolean }).torrentMode) p.set("torrent", "1");
   // Scoring prefs: preferred audio languages (names the server accepts) + anime Sub/Dub.
   const audio = s.audioLanguages.filter((l) => /^[A-Za-z ]{2,20}$/.test(l)).slice(0, 10);
   if (audio.length) p.set("audio", audio.join(","));
   p.set("anime", s.anime);
-  return `/api/sources/stream?${p.toString()}`;
+  return apiPath(`/sources/stream?${p.toString()}`);
 }
