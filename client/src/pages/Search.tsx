@@ -1,136 +1,129 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useHome, useSearch } from "../lib/queries";
-import { useDocTitle } from "../lib/useDocTitle";
-import type { Card } from "../lib/types";
-import PosterCard, { PosterSkeleton } from "../components/PosterCard";
-import SearchBox, { clearRecent, removeRecent, saveRecent, useRecent } from "../components/SearchBox";
-import { Button, IconButton, StateMessage, Tabs } from "../components/ui";
-import { Clock, Search as SearchIcon, X } from "../components/icons";
-import Row from "../components/Row";
-import "../styles/search.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useHome, useSearch, useSuggest } from "../lib/queries";
+import MediaCard from "../components/MediaCard";
+import { IconClose, IconSearch } from "../components/SpIcons";
 
-type Kind = "all" | "tv" | "movie";
-const BROWSE = [{ to: "/movies", label: "Movies" }, { to: "/series", label: "Series" }, { to: "/anime", label: "Anime" }, { to: "/asian", label: "Asian" }];
+const QUICK = ["Dune", "Interstellar", "Breaking Bad", "Attack on Titan", "One Piece", "The Batman", "Jujutsu Kaisen", "Severance"];
 
-/**
- * /search. On desktop the header field is THE field (none on the page); below 1100px the page
- * has its own field with inline suggestions. Empty: recent searches, trending, browse links.
- */
 export default function Search() {
   const [params, setParams] = useSearchParams();
-  const nav = useNavigate();
-  const q = (params.get("q") ?? "").trim();
-  const kind = (["tv", "movie"].includes(params.get("type") ?? "") ? params.get("type") : "all") as Kind;
-  const [draft, setDraft] = useState(q);
+  const q = (params.get("q") || "").trim();
+  const [text, setText] = useState(q);
+  const [debounced, setDebounced] = useState(q);
   const input = useRef<HTMLInputElement>(null);
-  const res = useSearch(q);
-  useDocTitle(q ? `“${q}”` : "Search");
 
-  useEffect(() => { setDraft(q); }, [q]);
-  // phones/tablets: the field is the page; focus it when there's nothing to show yet
-  useEffect(() => { if (!q && matchMedia("(max-width: 1099px)").matches) input.current?.focus(); }, [q]);
+  useEffect(() => { setText(q); setDebounced(q); }, [q]);
+  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebounced(text.trim()), 320);
+    return () => window.clearTimeout(t);
+  }, [text]);
 
-  // Pages can overlap; dedupe across them.
-  const seen = new Set<string>();
-  const items: Card[] = [];
-  for (const c of res.data?.pages.flatMap((p) => p.items) ?? []) {
-    const k = `${c.type}-${c.id}`;
-    if (!seen.has(k) && (c.posterUrl || c.year)) { seen.add(k); items.push(c); }   // no art and no year = TMDB junk
-  }
-  // Remember the query only once it found something (junk never reaches Recent).
-  useEffect(() => { if (q && items.length) saveRecent(q); }, [q, items.length > 0]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Full, paged catalogue search + the typo-tolerant suggestion pass.
+  const search = useSearch(debounced);
+  const { data: suggestions } = useSuggest(debounced);
+  const { data: rows } = useHome();
 
-  const fix = res.data?.pages[0]?.didYouMean;
-  const showFix = fix && fix.toLowerCase() !== q.toLowerCase();
-  const counts = { all: items.length, tv: items.filter((c) => c.type === "tv").length, movie: items.filter((c) => c.type === "movie").length };
-  const shown = kind === "all" ? items : items.filter((c) => c.type === kind);
-  const setKind = (k: Kind) => { const p = new URLSearchParams(params); if (k === "all") p.delete("type"); else p.set("type", k); setParams(p, { replace: true }); };
-  const submit = (v: string) => { const t = v.trim(); if (t) nav(`/search?q=${encodeURIComponent(t)}`); };
+  useEffect(() => {
+    if (debounced === q) return;
+    const next = new URLSearchParams(params);
+    if (debounced) next.set("q", debounced); else next.delete("q");
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debounced]);
+
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return (search.data?.pages ?? []).flatMap((p) => p.items).filter((c) => {
+      const k = `${c.type}-${c.id}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [search.data]);
+
+  const didYouMean = suggestions?.didYouMean;
+  const trending = rows?.find((r) => r.key === "trending")?.items ?? rows?.[0]?.items ?? [];
 
   return (
-    <div className="container search-page">
-      <div className="search-page-field">
-        <SearchBox inline value={draft} onChange={setDraft} onSubmit={submit} inputRef={input} />
-      </div>
+    <div className="sp-search-page">
+      <header className="sp-search-hero">
+        <p className="sp-eyebrow">Search the library</p>
+        <h1>What are you watching tonight?</h1>
+        <div className="sp-search-big">
+          <IconSearch size={22} />
+          <input
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Titles, series, anime…"
+            aria-label="Search"
+          />
+          {text && (
+            <button className="sp-icon-btn" onClick={() => { setText(""); input.current?.focus(); }} aria-label="Clear">
+              <IconClose size={18} />
+            </button>
+          )}
+        </div>
+        {!text && (
+          <div className="sp-chip-row sp-quick-row">
+            {QUICK.map((s) => <button key={s} className="sp-chip" onClick={() => setText(s)}>{s}</button>)}
+          </div>
+        )}
+      </header>
 
-      {!q ? (
-        <>
-          <h1 className="sr-only">Search</h1>
-          <SearchStart />
-        </>
-      ) : (
-        <>
-          <header className="search-head">
-            <h1 className={!res.isPending && !items.length ? "sr-only" : undefined}>Results for “{q}”</h1>
-            {showFix && <p className="search-fix">Did you mean <Link to={`/search?q=${encodeURIComponent(fix)}`}>{fix}</Link>?</p>}
-          </header>
-          {res.isError && !items.length ? (
-            <StateMessage kind="error" title="Search isn't working right now." body="Check your connection and try again." details={String(res.error)}
-              actions={<Button variant="solid" onClick={() => res.refetch()} loading={res.isFetching}>Try again</Button>} />
-          ) : res.isPending ? (
-            <div className="grid" aria-busy="true">{Array.from({ length: 12 }, (_, i) => <PosterSkeleton key={i} />)}</div>
-          ) : items.length === 0 ? (
+      {debounced ? (
+        <section className="sp-results">
+          <div className="sp-results-meta">
+            <span>
+              {search.isPending ? `Searching for “${debounced}”…` : `${items.length} result${items.length === 1 ? "" : "s"} for “${debounced}”`}
+            </span>
+            {didYouMean && didYouMean.toLowerCase() !== debounced.toLowerCase() && (
+              <button className="sp-didyoumean" onClick={() => setText(didYouMean)}>
+                Did you mean <b>{didYouMean}</b>?
+              </button>
+            )}
+          </div>
+
+          {search.isPending ? (
+            <div className="sp-grid">
+              {Array.from({ length: 12 }).map((_, i) => <div key={i} className="sp-skeleton sp-poster-skeleton" />)}
+            </div>
+          ) : items.length ? (
             <>
-              <StateMessage kind="empty" page align="center" icon={<SearchIcon size={40} />} title={`No results for “${q}”`} body="Check the spelling, or try the original or English title."
-                actions={showFix && <Button variant="solid" to={`/search?q=${encodeURIComponent(fix)}`}>Search for “{fix}”</Button>} />
-              <SearchStart />
-            </>
-          ) : (
-            <>
-              {/* one count: the tabs carry it when shown, else the status line */}
-              {counts.tv > 0 && counts.movie > 0 ? (
-                <Tabs id="search-kind" label="Filter results" value={kind} onChange={setKind} className="search-tabs" items={[
-                  { value: "all", label: <>All <span className="tab-count">{counts.all}</span></> },
-                  { value: "tv", label: <>Series <span className="tab-count">{counts.tv}</span></> },
-                  { value: "movie", label: <>Movies <span className="tab-count">{counts.movie}</span></> },
-                ]} />
-              ) : <p className="search-count" role="status">{res.hasNextPage ? `Top ${items.length} results` : `${items.length} result${items.length === 1 ? "" : "s"}`}</p>}
-              <div className="grid">{shown.map((c) => <PosterCard key={`${c.type}-${c.id}`} card={c} showType />)}</div>
-              {res.hasNextPage && (
-                <div className="search-more">
-                  <Button onClick={() => res.fetchNextPage()} loading={res.isFetchingNextPage}>Show more results</Button>
+              <div className="sp-grid">
+                {items.map((c) => <MediaCard key={`${c.type}-${c.id}`} card={c} showType />)}
+              </div>
+              {search.hasNextPage && (
+                <div className="sp-pager">
+                  <button className="sp-btn sp-btn-ghost" disabled={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>
+                    {search.isFetchingNextPage ? "Loading…" : "Load more results"}
+                  </button>
                 </div>
               )}
-              {res.isFetchNextPageError && <p className="search-count" role="alert">Couldn't load more results. Try again.</p>}
             </>
+          ) : (
+            <div className="sp-empty">
+              <h3>No match — yet.</h3>
+              <p>Check the spelling or try a shorter title. Search also handles near-misses and typos.</p>
+              <Link to="/movies" className="sp-btn sp-btn-ghost">Browse movies instead</Link>
+            </div>
           )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function SearchStart() {
-  const recent = useRecent();
-  const { data: rows } = useHome();
-  const trending = rows?.find((r) => r.items.length)?.items ?? [];
-  return (
-    <div className="search-start">
-      {recent.length > 0 && (
-        <section className="search-recent" aria-labelledby="recent-h">
-          <div className="search-start-head">
-            <h2 id="recent-h">Recent</h2>
-            <Button variant="ghost" size="sm" onClick={clearRecent}>Clear</Button>
+        </section>
+      ) : (
+        <section className="sp-results">
+          <div className="sp-shelf-head">
+            <div>
+              <p className="sp-eyebrow">Popular right now</p>
+              <h2>Everyone’s watching</h2>
+            </div>
           </div>
-          <ul className="search-list">
-            {recent.map((r) => (
-              <li key={r} className="search-list-row">
-                <Link to={`/search?q=${encodeURIComponent(r)}`}><Clock size={18} aria-hidden="true" /><span>{r}</span></Link>
-                <IconButton size="sm" label={`Remove ${r} from recent searches`} onClick={() => removeRecent(r)}><X size={16} /></IconButton>
-              </li>
-            ))}
-          </ul>
+          <div className="sp-grid">
+            {trending.slice(0, 12).map((c) => <MediaCard key={`${c.type}-${c.id}`} card={c} showType />)}
+          </div>
         </section>
       )}
-      {/* a row, not a grid: a grid's last line is ragged at most widths */}
-      {trending.length > 0 && (
-        <Row title="Trending this week">{trending.map((c) => <PosterCard key={`${c.type}-${c.id}`} card={c} showType />)}</Row>
-      )}
-      <nav className="search-browse" aria-label="Browse">
-        <span>Browse</span>
-        {BROWSE.map((b) => <Button key={b.to} size="sm" to={b.to}>{b.label}</Button>)}
-      </nav>
     </div>
   );
 }
