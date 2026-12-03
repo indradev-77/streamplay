@@ -34,3 +34,9 @@ Anime-api/
 
 # Dropped-in reference projects (separate apps — not part of StreamPlay)
 castleTV/
+
+# Design screenshots / exported artifacts
+artifacts/
+
+# Dev server pid files
+*.pid

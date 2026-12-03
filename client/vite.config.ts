@@ -13,6 +13,12 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    // Cloud preview gateways reach this server through a per-chat hostname, so allow
+    // any hosts listed (comma separated) in VITE_ALLOWED_HOSTS instead of hardcoding one.
+    allowedHosts: (process.env.VITE_ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map((host) => host.trim())
+      .filter(Boolean),
     proxy: {
       "/api": {
         target: process.env.SERVER_URL || "http://localhost:3000",

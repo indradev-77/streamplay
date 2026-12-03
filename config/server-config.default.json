@@ -1,0 +1,31 @@
+{
+  "nuvioScrapers": {
+    "nuvio:raw.githubusercontent.com~9be6c841:moviesdrive": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:4khdhub": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:hdhub4u": true,
+    "nuvio:raw.githubusercontent.com~9be6c841:vegamovies": true,
+    "nuvio:raw.githubusercontent.com~9be6c841:castle": true,
+    "nuvio:raw.githubusercontent.com~9be6c841:redflix": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:kurage": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:anizone": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:desiflix": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:dahmermovies": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:dahmermovies-tv": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:moviebox": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:moviesmod": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:movix-vf": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:playimdb": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:topcartoons": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:torrentio": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:vidrock": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:reanime": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:animeworld": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:animesalt": true,
+    "nuvio:raw.githubusercontent.com~9be6c841:anizen": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:anikage": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:multimovies": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:toonstream": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:puretoons": false,
+    "nuvio:raw.githubusercontent.com~9be6c841:einthusan": false
+  }
+}
